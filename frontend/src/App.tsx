@@ -17,12 +17,14 @@ type WorkspaceTab = "studio" | "ledger" | "console";
 export function App() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("studio");
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [isConnecting, setIsConnecting] = useState(true);
   const [specimens, setSpecimens] = useState<SpecimenDescriptor[]>([]);
   const [activeResult, setActiveResult] = useState<VerificationResponse | null>(null);
   const [lastTelemetry, setLastTelemetry] = useState<HttpTelemetryMeta | null>(null);
   const [backendError, setBackendError] = useState<string | null>(null);
 
   const refreshBootstrap = useCallback(async () => {
+    setIsConnecting(true);
     try {
       const [h, s] = await Promise.all([
         pramaanApi.getHealth(),
@@ -38,6 +40,8 @@ export function App() {
           ? err.message
           : "Unable to connect to the Pramaan verification server."
       );
+    } finally {
+      setIsConnecting(false);
     }
   }, []);
 
@@ -138,6 +142,11 @@ export function App() {
                 <span className="hidden text-[#6B7280] xl:inline">
                   {health.stored_proofs} verified
                 </span>
+              </div>
+            ) : isConnecting ? (
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#D5D1C7] bg-white px-3.5 py-1.5 font-medium text-[#525866]">
+                <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#D97706]" />
+                <span>Connecting…</span>
               </div>
             ) : (
               <button
