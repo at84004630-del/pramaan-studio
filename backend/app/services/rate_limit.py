@@ -48,7 +48,11 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         req_id = request.headers.get("X-Request-ID") or f"req_{uuid.uuid4().hex[:12]}"
         request.state.request_id = req_id
 
-        client_ip = request.client.host if request.client else "unknown"
+        forwarded_for = request.headers.get("x-forwarded-for", "")
+        if forwarded_for:
+            client_ip = forwarded_for.split(",")[0].strip()
+        else:
+            client_ip = request.client.host if request.client else "unknown"
         allowed, remaining, reset_sec = limiter.check(client_ip)
 
         if not allowed and request.url.path.startswith(settings.api_prefix):

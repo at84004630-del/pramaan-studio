@@ -66,6 +66,13 @@ class CryptoAuthority:
 
     @staticmethod
     def _load_or_create_keypair(key_path: Path) -> tuple[Ed25519PrivateKey, Ed25519PublicKey]:
+        if settings.ed25519_private_key_pem:
+            pem_text = settings.ed25519_private_key_pem.replace("\\n", "\n").encode("utf-8")
+            priv = serialization.load_pem_private_key(pem_text, password=None)
+            if not isinstance(priv, Ed25519PrivateKey):
+                raise ValueError("PRAMAAN_ED25519_PRIVATE_KEY_PEM is not an Ed25519 private key.")
+            return priv, priv.public_key()
+
         if key_path.exists():
             pem_bytes = key_path.read_bytes()
             priv = serialization.load_pem_private_key(pem_bytes, password=None)
