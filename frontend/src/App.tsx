@@ -1,0 +1,222 @@
+import { useCallback, useEffect, useState } from "react";
+import { FileSearch, KeyRound, Terminal } from "lucide-react";
+import { pramaanApi } from "./api/client";
+import { IntegrationConsoleView } from "./components/IntegrationConsoleView";
+import { PramaanLogoMark } from "./components/PramaanLogo";
+import { ProofLedgerView } from "./components/ProofLedgerView";
+import { VerifyStudio } from "./components/VerifyStudio";
+import type {
+  HealthResponse,
+  HttpTelemetryMeta,
+  SpecimenDescriptor,
+  VerificationResponse,
+} from "./types/pramaan";
+
+type WorkspaceTab = "studio" | "ledger" | "console";
+
+export function App() {
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("studio");
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [specimens, setSpecimens] = useState<SpecimenDescriptor[]>([]);
+  const [activeResult, setActiveResult] = useState<VerificationResponse | null>(null);
+  const [lastTelemetry, setLastTelemetry] = useState<HttpTelemetryMeta | null>(null);
+  const [backendError, setBackendError] = useState<string | null>(null);
+
+  const refreshBootstrap = useCallback(async () => {
+    try {
+      const [h, s] = await Promise.all([
+        pramaanApi.getHealth(),
+        pramaanApi.getSpecimens(),
+      ]);
+      setHealth(h.data);
+      setSpecimens(s.data);
+      setLastTelemetry(h.telemetry);
+      setBackendError(null);
+    } catch (err) {
+      setBackendError(
+        err instanceof Error
+          ? err.message
+          : "Unable to connect to the Pramaan verification server."
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshBootstrap();
+  }, [refreshBootstrap]);
+
+  const handleResultChange = (res: VerificationResponse, meta: HttpTelemetryMeta) => {
+    setActiveResult(res);
+    setLastTelemetry(meta);
+    pramaanApi.getHealth().then(({ data }) => setHealth(data)).catch(() => {});
+  };
+
+  return (
+    <div className="paper-grid min-h-screen bg-[#F6F5F1] text-[#141619]">
+      {/* Architectural Top Header */}
+      <header className="sticky top-0 z-30 border-b border-[#E2DFD6] bg-[#F6F5F1]/94 backdrop-blur-md">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+          {/* Bespoke Brand Lockup */}
+          <button
+            type="button"
+            onClick={() => setActiveTab("studio")}
+            className="group flex items-center gap-3.5 text-left focus:outline-none"
+          >
+            <PramaanLogoMark className="h-11 w-11 shrink-0 transition-transform duration-200 group-hover:scale-[1.03]" />
+            <div>
+              <div className="flex items-baseline gap-2.5">
+                <span className="font-display text-[26px] font-bold leading-none tracking-[-0.03em] text-[#111315] sm:text-[30px]">
+                  Pramaan
+                </span>
+                <span className="rounded-full border border-[#CBE7DE] bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[#065F46]">
+                  प्रमाण · PROOF
+                </span>
+              </div>
+              <p className="mt-1 hidden text-[12.5px] font-medium tracking-[-0.01em] text-[#525866] sm:block">
+                Photo &amp; Voice Authenticity Checker
+              </p>
+            </div>
+          </button>
+
+          {/* Primary Navigation Segmented Bar */}
+          <nav
+            aria-label="Primary workspaces"
+            className="flex flex-wrap items-center gap-1 rounded-2xl border border-[#DDD9CE] bg-[#ECE9DF] p-1.5 shadow-[inset_0_1px_2px_rgba(20,22,25,0.04)]"
+          >
+            {[
+              { id: "studio" as const, label: "Check Media", Icon: FileSearch },
+              {
+                id: "ledger" as const,
+                label: "Saved Receipts",
+                badge: health?.stored_proofs,
+                Icon: KeyRound,
+              },
+              { id: "console" as const, label: "Developer API", Icon: Terminal },
+            ].map(({ id, label, badge, Icon }) => {
+              const active = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setActiveTab(id)}
+                  className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-[13.5px] font-semibold tracking-[-0.01em] transition sm:text-[14px] ${
+                    active
+                      ? "bg-white text-[#111315] shadow-[0_1px_3px_rgba(17,19,21,0.10)] ring-1 ring-[#141619]/8"
+                      : "text-[#525866] hover:bg-white/45 hover:text-[#111315]"
+                  }`}
+                >
+                  <Icon
+                    className={`h-4 w-4 ${active ? "text-[#0F766E]" : "text-[#6B7280]"}`}
+                  />
+                  <span>{label}</span>
+                  {typeof badge === "number" && badge > 0 && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] font-semibold leading-none ${
+                        active
+                          ? "bg-[#ECFDF5] text-[#065F46]"
+                          : "bg-[#DFDCD2] text-[#374151]"
+                      }`}
+                    >
+                      {badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Clean Status Pill */}
+          <div className="flex items-center gap-2 text-[13px]">
+            {health ? (
+              <div
+                title={`Signing authority key: ${health.key_id}`}
+                className="inline-flex items-center gap-2 rounded-full border border-[#D5D1C7] bg-white px-3.5 py-1.5 font-medium text-[#334155] shadow-2xs"
+              >
+                <span className="h-2.5 w-2.5 rounded-full bg-[#10B981] ring-4 ring-[#ECFDF5]" />
+                <span className="font-semibold text-[#111315]">Engine Ready</span>
+                <span className="hidden text-[#9CA3AF] xl:inline">·</span>
+                <span className="hidden text-[#6B7280] xl:inline">
+                  {health.stored_proofs} verified
+                </span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={refreshBootstrap}
+                className="inline-flex items-center gap-2 rounded-full border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-1.5 font-semibold text-[#9F1239]"
+              >
+                <span className="h-2.5 w-2.5 rounded-full bg-[#E11D48]" />
+                <span>Server Offline · Retry</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Workspace */}
+      <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
+        {backendError && (
+          <div className="mb-5 rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-xs text-[#9F1239]">
+            <strong>Server Connection Notice:</strong> {backendError}. Ensure the FastAPI server is running on port 8000.
+          </div>
+        )}
+
+        {activeTab === "studio" && (
+          <VerifyStudio
+            specimens={specimens}
+            activeResult={activeResult}
+            onResultChange={handleResultChange}
+            onOpenTamperLab={(res) => {
+              setActiveResult(res);
+              setActiveTab("ledger");
+            }}
+            onOpenApiConsoleWithResult={(res) => {
+              setActiveResult(res);
+              setActiveTab("console");
+            }}
+          />
+        )}
+
+        {activeTab === "ledger" && (
+          <ProofLedgerView
+            initialProofCard={activeResult?.proof_card || null}
+            onInspectInStudio={(res, meta) => {
+              handleResultChange(res, meta);
+              setActiveTab("studio");
+            }}
+            onDeletedProof={() => {
+              pramaanApi.getHealth().then(({ data }) => setHealth(data)).catch(() => {});
+            }}
+            onTelemetry={setLastTelemetry}
+          />
+        )}
+
+        {activeTab === "console" && (
+          <IntegrationConsoleView
+            activeResult={activeResult}
+            onTelemetry={setLastTelemetry}
+          />
+        )}
+      </main>
+
+      {/* Subtle Footer */}
+      <footer className="mt-8 border-t border-[#E2DFD6] bg-white/75">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[11px] text-[#6B7280] sm:px-6">
+          <div>
+            Pramaan — Digital Media Origin &amp; Edit Verification (Raw uploads are never stored)
+          </div>
+          {lastTelemetry && (
+            <div className="hidden items-center gap-3 font-mono text-[10px] sm:flex">
+              <span>
+                {lastTelemetry.method} {lastTelemetry.url} → {lastTelemetry.status}
+              </span>
+              <span>{lastTelemetry.responseTimeMs} ms</span>
+            </div>
+          )}
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+export default App;
