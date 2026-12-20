@@ -69,6 +69,16 @@ class AuditStore:
                     delivered_at TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_webhooks_delivered_at ON webhook_deliveries(delivered_at DESC);
+
+                CREATE TABLE IF NOT EXISTS users (
+                    user_id TEXT PRIMARY KEY,
+                    email TEXT NOT NULL UNIQUE,
+                    full_name TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
                 """
             )
 
@@ -245,6 +255,33 @@ class AuditStore:
                 )
             )
         return results
+
+
+    def create_user(
+        self,
+        user_id: str,
+        email: str,
+        full_name: str,
+        role: str,
+        password_hash: str,
+        created_at: str,
+    ) -> None:
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO users (user_id, email, full_name, role, password_hash, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (user_id, email.lower().strip(), full_name.strip(), role.strip(), password_hash, created_at),
+            )
+
+    def get_user_by_email(self, email: str) -> Optional[dict[str, str]]:
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT user_id, email, full_name, role, password_hash, created_at FROM users WHERE email = ?",
+                (email.lower().strip(),),
+            ).fetchone()
+        return dict(row) if row else None
 
 
 audit_store = AuditStore()

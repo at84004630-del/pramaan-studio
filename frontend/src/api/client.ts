@@ -1,4 +1,5 @@
 import type {
+  AuthResponse,
   BatchVerificationResponse,
   HealthResponse,
   HttpTelemetryMeta,
@@ -6,11 +7,30 @@ import type {
   ProofVerifyResult,
   SignedProofCard,
   SpecimenDescriptor,
+  UserProfile,
   VerificationResponse,
   WebhookDeliveryRecord,
 } from "../types/pramaan";
 
 const API_BASE = "/api/v1";
+const TOKEN_STORAGE_KEY = "pramaan_session_token";
+
+export function getStoredSessionToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredSessionToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    else localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // ignore storage restrictions
+  }
+}
 
 export interface ApiEnvelope<T> {
   data: T;
@@ -23,7 +43,12 @@ async function requestWithTelemetry<T>(
 ): Promise<ApiEnvelope<T>> {
   const url = `${API_BASE}${path}`;
   const method = (init.method || "GET").toUpperCase();
-  const res = await fetch(url, init);
+  const token = getStoredSessionToken();
+  const mergedHeaders = new Headers(init.headers);
+  if (token && !mergedHeaders.has("Authorization")) {
+    mergedHeaders.set("Authorization", `Bearer ${token}`);
+  }
+  const res = await fetch(url, { ...init, headers: mergedHeaders });
   const requestId = res.headers.get("X-Request-ID") || "n/a";
   const responseTimeMs = res.headers.get("X-Response-Time-Ms") || "0";
   const rateLimitRemaining = res.headers.get("X-RateLimit-Remaining") || "n/a";
@@ -60,6 +85,32 @@ async function requestWithTelemetry<T>(
 
 export const pramaanApi = {
   getHealth: () => requestWithTelemetry<HealthResponse>("/health"),
+
+  register: (payload: {
+    email: string;
+    password: string;
+    full_name: string;
+    role: string;
+  }) =>
+    requestWithTelemetry<AuthResponse>("/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  login: (payload: { email: string; password: string }) =>
+    requestWithTelemetry<AuthResponse>("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  loginDemo: () =>
+    requestWithTelemetry<AuthResponse>("/auth/demo", {
+      method: "POST",
+    }),
+
+  getCurrentUser: () => requestWithTelemetry<UserProfile>("/auth/me"),
 
   getJwks: () => requestWithTelemetry<Record<string, unknown>>("/.well-known/jwks.json"),
 

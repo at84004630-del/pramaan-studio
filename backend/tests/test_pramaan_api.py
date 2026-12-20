@@ -216,6 +216,63 @@ def test_sha256_deduplication_and_ledger_lookup(client):
     assert client.get(f"/api/v1/proofs/{del_id}").status_code == 404
 
 
+def test_auth_register_login_demo_and_session_jwt(client):
+    # 1. Demo login works instantaneously
+    demo = client.post("/api/v1/auth/demo")
+    assert demo.status_code == 200
+    demo_body = demo.json()
+    assert demo_body["user"]["is_demo"] is True
+    assert demo_body["user"]["email"] == "demo@pramaan.app"
+
+    me_demo = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {demo_body['access_token']}"},
+    )
+    assert me_demo.status_code == 200
+    assert me_demo.json()["email"] == "demo@pramaan.app"
+
+    # 2. Register new account + duplicate conflict + login
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "reporter@newsroom.org",
+            "password": "strongpassword123",
+            "full_name": "Meera Nair",
+            "role": "Journalist / Fact-Checker",
+        },
+    )
+    assert reg.status_code == 200
+    assert reg.json()["user"]["full_name"] == "Meera Nair"
+
+    dup = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "reporter@newsroom.org",
+            "password": "strongpassword123",
+            "full_name": "Meera Nair",
+            "role": "Journalist / Fact-Checker",
+        },
+    )
+    assert dup.status_code == 409
+
+    bad_pw = client.post(
+        "/api/v1/auth/login",
+        json={"email": "reporter@newsroom.org", "password": "wrong"},
+    )
+    assert bad_pw.status_code == 401
+
+    ok_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "reporter@newsroom.org", "password": "strongpassword123"},
+    )
+    assert ok_login.status_code == 200
+    token = ok_login.json()["access_token"]
+
+    me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status_code == 200
+    assert me.json()["email"] == "reporter@newsroom.org"
+
+
 def test_ssrf_url_guard_and_batch_and_webhooks(client):
     # Localhost & private IP URLs must be rejected
     for bad_url in ("http://127.0.0.1:8000/secret.png", "http://localhost/img.jpg", "file:///etc/passwd"):

@@ -15,16 +15,21 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.schemas import (
+    AuthLoginRequest,
+    AuthRegisterRequest,
+    AuthResponse,
     BatchVerificationItem,
     BatchVerificationResponse,
     LedgerListResponse,
     ProofVerifyRequest,
     ProofVerifyResult,
     SpecimenDescriptor,
+    UserProfile,
     VerificationResponse,
     WebhookDeliveryRecord,
     WebhookTestRequest,
 )
+from app.services.auth import login_demo_user, login_user, register_user, verify_session_token
 from app.services.crypto import crypto_authority
 from app.services.pipeline import verify_media_bytes
 from app.services.rate_limit import RequestContextMiddleware
@@ -73,6 +78,45 @@ async def get_health(request: Request) -> dict[str, Any]:
 @router.get("/.well-known/jwks.json")
 async def get_jwks() -> dict[str, Any]:
     return crypto_authority.get_jwks()
+
+
+@router.post("/auth/register", response_model=AuthResponse)
+async def auth_register(payload: AuthRegisterRequest) -> AuthResponse:
+    try:
+        return register_user(
+            email=payload.email,
+            password=payload.password,
+            full_name=payload.full_name,
+            role=payload.role,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/auth/login", response_model=AuthResponse)
+async def auth_login(payload: AuthLoginRequest) -> AuthResponse:
+    try:
+        return login_user(email=payload.email, password=payload.password)
+    except PermissionError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+
+@router.post("/auth/demo", response_model=AuthResponse)
+async def auth_demo() -> AuthResponse:
+    return login_demo_user()
+
+
+@router.get("/auth/me", response_model=UserProfile)
+async def auth_me(authorization: Optional[str] = Header(default=None)) -> UserProfile:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Missing Bearer session token.")
+    token = authorization.split(" ", 1)[1].strip()
+    try:
+        return verify_session_token(token)
+    except PermissionError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
 
 
 @router.get("/specimens", response_model=list[SpecimenDescriptor])

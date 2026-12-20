@@ -252,3 +252,31 @@ class WebhookDeliveryRecord(BaseModel):
     payload: dict[str, Any]
     response_body: str
     delivered_at: str
+
+
+class UserProfile(BaseModel):
+    user_id: str
+    email: str
+    full_name: str
+    role: str
+    is_demo: bool = False
+    created_at: str
+
+
+class AuthRegisterRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=120)
+    password: str = Field(min_length=6, max_length=128)
+    full_name: str = Field(min_length=2, max_length=80)
+    role: str = Field(default="Journalist / Fact-Checker", max_length=60)
+
+
+class AuthLoginRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=120)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class AuthResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in_sec: int
+    user: UserProfile

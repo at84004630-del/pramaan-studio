@@ -248,3 +248,19 @@ export interface HttpTelemetryMeta {
   rateLimitRemaining: string;
   timestamp: string;
 }
+
+export interface UserProfile {
+  user_id: string;
+  email: string;
+  full_name: string;
+  role: string;
+  is_demo: boolean;
+  created_at: string;
+}
+
+export interface AuthResponse {
+  access_token: string;
+  token_type: string;
+  expires_in_sec: number;
+  user: UserProfile;
+}
